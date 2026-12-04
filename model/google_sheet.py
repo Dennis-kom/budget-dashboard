@@ -1,5 +1,7 @@
 import datetime
+import re
 import gspread
+from pathlib import Path
 from google.oauth2.service_account import Credentials
 
 class GoogleSheet:
@@ -9,7 +11,7 @@ class GoogleSheet:
             "https://www.googleapis.com/auth/spreadsheets",
             "https://www.googleapis.com/auth/drive",
         ]
-        self.service_account_file_path: str = ".streamlit/service_account.json"  # נתיב לקובץ ה-Service Account שלך
+        self.service_account_file_path = (Path(__file__).resolve().parents[1] / ".streamlit" / "service_account.json")  # נתיב לקובץ ה-Service Account שלך
 
         #todo: update the correct connection method
         self.creds = Credentials.from_service_account_file(self.service_account_file_path, scopes=self.SCOPES)
@@ -44,12 +46,62 @@ class GoogleSheet:
             if row[0].strip() == category.strip():
                 budget, actual, remaining, pct, status = row[1], row[2], row[3], row[4], row[5]
                 return (
-                    f"✅ נרשמה הוצאה: {title} ({amount} ₪) תחת '{category}' ע\"י {who}.\n"
-                    f"📊 מצב קטגוריה ({month_sheet_name}): נוצלו {actual} מתוך {budget} ({pct}) | "
+                    f"נרשמה הוצאה: {title} ({amount} ₪) תחת '{category}' ע\"י {who}.\n"
+                    f"מצב קטגוריה ({month_sheet_name}): נוצלו {actual} מתוך {budget} ({pct}) | "
                     f"יתרה: {remaining} | סטטוס: {status}"
                 )
 
         return f"✅ נרשמה הוצאה: {title} ({amount} ₪), אך הקטגוריה '{category}' לא נמצאה ב-main."
+
+    def list_month_sheets(self) -> list[str]:
+        """מחזיר את שמות הגיליונות החודשיים (למשל "12-2026"), מהחדש לישן."""
+        months = [ws.title for ws in self.sh.worksheets() if re.fullmatch(r"\d{1,2}-\d{4}", ws.title)]
+        return sorted(months, key=lambda t: (int(t.split("-")[1]), int(t.split("-")[0])), reverse=True)
+
+    def get_status(self, month_sheet_name: str | None = None) -> list[dict]:
+        """בוחר את החודש בתא B1 ב-main ומחזיר את מצב התקציב לכל קטגוריה (שורות 3 עד 10)."""
+        if month_sheet_name is None:
+            today = datetime.date.today()
+            month_sheet_name = f"{today.month}-{today.year}"
+
+        ws_main = self.sh.worksheet("main")
+        ws_main.update_acell("B1", month_sheet_name)
+
+        # ערכים גולמיים (מספרים ולא טקסט מעוצב) עבור: קטגוריה | תקציב | בפועל | יתרה | אחוז ניצול | סטטוס
+        rows = ws_main.get("A3:F10", value_render_option="UNFORMATTED_VALUE")
+
+        status = []
+        for row in rows:
+            row = list(row) + [""] * (6 - len(row))
+            category = str(row[0]).strip()
+            if not category:
+                continue
+            status.append(
+                {
+                    "category": category,
+                    "budget": _to_number(row[1]),
+                    "actual": _to_number(row[2]),
+                    "remaining": _to_number(row[3]),
+                    "pct": _to_number(row[4], percent=True),
+                    "status": str(row[5]).strip(),
+                }
+            )
+        return status
+
+
+def _to_number(value, percent: bool = False) -> float:
+    """ממיר ערך מהגיליון למספר. אחוזים מוחזרים כשבר (45% -> 0.45)."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).replace("₪", "").replace(",", "").strip()
+    if not text:
+        return 0.0
+    is_percent_text = text.endswith("%")
+    try:
+        number = float(text.rstrip("%"))
+    except ValueError:
+        return 0.0
+    return number / 100 if (percent and is_percent_text) else number
 
     # דוגמת הרצה לבדיקה:
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import streamlit as st
 from driver.visual.prompt import add_expense_prompt
 
-st.set_page_config(layout="wide")
+#st.set_page_config(layout="wide")
 st.markdown(
     """
     <style>

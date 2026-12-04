@@ -1,15 +1,14 @@
+import hmac
+
 import streamlit as st
 
-
-st.set_page_config(layout="wide")
+# st.set_page_config(layout="wide")
 st.markdown(
     """
     <style>
     /* יישור כל האפליקציה לימין */
     .main .block-container {
-        direction: rtl;    import datetime
-    import gspread
-    from google.oauth2.service_account import Credentials
+        direction: rtl;
         text-align: right;
     }
 
@@ -29,35 +28,44 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-def check_password()-> bool:
-    if "password_correct" not in st.session_state:
-        st.session_state["password_correct"] = False
+if "password_correct" not in st.session_state:
+    st.session_state["password_correct"] = False
 
-    if st.session_state["password_correct"]:
-        return True
 
-    st.title(" מערכת ניהול - כניסה מאובטחת")
+def login_page():
+    st.title("מערכת ניהול הוצאות - כניסה מאובטחת")
     st.write("אנא הזן סיסמה")
 
     with st.form("login_form"):
-
         password = st.text_input("סיסמה:", type="password")
+        user = st.selectbox("משתמש:", ["דניס", "ענבר"])
         submit_button = st.form_submit_button("התחבר")
 
-        if submit_button:
+    if submit_button:
+        if password and hmac.compare_digest(password, st.secrets["auth_password"]):
+            st.session_state["password_correct"] = True
+            st.session_state["user"] = user
+            st.rerun()
+        else:
+            st.error("❌ הסיסמה שגויה. אנא נסה/י שנית.")
 
-            correct_password = st.secrets["auth_password"]
 
-            if password == correct_password:
-                st.session_state["password_correct"] = True
+def logout():
+    st.session_state["password_correct"] = False
+    st.session_state.pop("user", None)
 
-                st.rerun()
-            else:
-                st.error("❌ הסיסמה שגויה. אנא נסה שנית.")
-                st.session_state["password_correct"] = False
 
-    return False
+if st.session_state["password_correct"]:
+    # משתמש מחובר: רק עכשיו הדפים קיימים בניווט
+    pages = [
+        st.Page("app_pages/הוספה.py", title="הוספה", icon=":material/add_circle:", default=True),
+        st.Page("app_pages/סטטוס.py", title="סטטוס", icon=":material/monitoring:"),
+    ]
+    with st.sidebar:
+        st.caption(f"מחובר/ת: {st.session_state.get('user', '')}")
+        st.button("התנתקות", icon=":material/logout:", on_click=logout)
+else:
+    # משתמש לא מחובר: רק דף הכניסה קיים, כל כתובת אחרת מובילה אליו
+    pages = [st.Page(login_page, title="כניסה", icon=":material/lock:")]
 
-if check_password():
-    st.success("ברוך הבא למערכת!")
-    st.switch_page("pages/הוספה.py")
+st.navigation(pages).run()

@@ -1,0 +1,5 @@
+.streamlit/secrets.toml
+.streamlit/service_account.json
+service_account.json
+*.json
+.streamlit/secrets.toml
