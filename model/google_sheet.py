@@ -2,6 +2,7 @@ import datetime
 import re
 import gspread
 from pathlib import Path
+import streamlit as st
 from google.oauth2.service_account import Credentials
 
 class GoogleSheet:
@@ -13,8 +14,19 @@ class GoogleSheet:
         ]
         self.service_account_file_path = (Path(__file__).resolve().parents[1] / ".streamlit" / "service_account.json")  # נתיב לקובץ ה-Service Account שלך
 
-        #todo: update the correct connection method
-        self.creds = Credentials.from_service_account_file(self.service_account_file_path, scopes=self.SCOPES)
+        if "gcp_service_account" in st.secrets:
+            creds_info = dict(st.secrets["gcp_service_account"])
+            self.creds = Credentials.from_service_account_info(
+                creds_info, scopes=self.SCOPES
+            )
+        elif os.path.exists(service_account_file_path):
+            self.creds = Credentials.from_service_account_file(
+                service_account_file_path, scopes=self.SCOPES
+            )
+        else:
+            raise FileNotFoundError(
+                "Missing gcp_service_account in st.secrets and local service_account.json file."
+            )
         self.gc = gspread.authorize(self.creds)
 
         # פתיחת הקובץ לפי שם (או לפי open_by_url עם ה-URL של הקובץ שלך)
